@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>New Audit · Remix Quality Audit Tracker</title>
+<meta name="theme-color" content="#005BAC">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<link href="css/style.css" rel="stylesheet">
+</head>
+<body>
+
+<div id="loadingScreen">
+  <div class="spinner-border" role="status"></div>
+  <p>Loading form&hellip;</p>
+</div>
+
+<div class="app-shell">
+  <div id="sidebarPlaceholder"></div>
+
+  <div class="main-content">
+    <div id="topbarPlaceholder"></div>
+
+    <div class="page-body">
+      <div class="row g-3">
+        <div class="col-lg-8">
+          <div class="card p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h2 class="section-title mb-0" id="formHeading">Log an inspection</h2>
+              <div id="duplicateWarning" class="text-danger small fw-semibold" style="display:none;">
+                <i class="bi bi-exclamation-triangle-fill"></i> This product already has a pending entry at this stage.
+              </div>
+            </div>
+
+            <form id="auditForm" novalidate>
+              <input type="hidden" id="auditId">
+
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <label class="form-label" for="productId">Product ID</label>
+                  <div class="input-group">
+                    <input type="text" class="form-control" id="productId" placeholder="e.g. PRD-10432" required>
+                    <button class="btn btn-outline-secondary" type="button" id="scanProductBtn" title="Scan barcode / QR code">
+                      <i class="bi bi-upc-scan"></i>
+                    </button>
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label" for="serialNumber">Machine Serial Number</label>
+                  <input type="text" class="form-control" id="serialNumber" placeholder="e.g. SN-88213">
+                </div>
+
+                <div class="col-md-4">
+                  <label class="form-label" for="model">Model</label>
+                  <input type="text" class="form-control" id="model" placeholder="e.g. RX-200">
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label" for="moNumber">MO Number</label>
+                  <input type="text" class="form-control" id="moNumber" placeholder="e.g. MO-5521">
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label" for="customer">Customer</label>
+                  <input type="text" class="form-control" id="customer" placeholder="e.g. Acme Corp">
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label" for="stage">Stage</label>
+                  <select class="form-select" id="stage" required>
+                    <option value="OOB1">OOB1 — Out of Box 1</option>
+                    <option value="CSA">CSA — Cosmetic &amp; Structural Audit</option>
+                    <option value="Diag">Diag — Diagnostics</option>
+                    <option value="XCSA">XCSA — Extended CSA</option>
+                    <option value="OOB2">OOB2 — Out of Box 2</option>
+                  </select>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label" for="status">Status</label>
+                  <select class="form-select" id="status" required>
+                    <option value="Pending">Pending</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Hold">Hold</option>
+                    <option value="Fail">Fail</option>
+                    <option value="Pass">Pass</option>
+                  </select>
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label" for="operator">Operator Name</label>
+                  <input type="text" class="form-control" id="operator" placeholder="e.g. R. Fernandez" required>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label" for="handler">Handler Name</label>
+                  <input type="text" class="form-control" id="handler" placeholder="e.g. J. Alvarez">
+                </div>
+
+                <div class="col-md-4">
+                  <label class="form-label" for="startTime">Start Time</label>
+                  <input type="datetime-local" class="form-control" id="startTime" required>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label" for="endTime">End Time</label>
+                  <input type="datetime-local" class="form-control" id="endTime" required>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label">Duration</label>
+                  <div class="form-control bg-transparent duration-badge" id="durationPreview">—</div>
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label" for="defectCategory">Defect Category</label>
+                  <select class="form-select" id="defectCategory">
+                    <option value="">None</option>
+                    <option>Cosmetic</option>
+                    <option>Functional</option>
+                    <option>Electrical</option>
+                    <option>Mechanical</option>
+                    <option>Packaging</option>
+                    <option>Software</option>
+                    <option>Other</option>
+                  </select>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label" for="photoUpload">Photo Upload</label>
+                  <input type="file" class="form-control" id="photoUpload" accept="image/*" capture="environment">
+                </div>
+
+                <div class="col-12">
+                  <img id="photoPreview" class="photo-preview" alt="Attached photo preview">
+                </div>
+
+                <div class="col-12">
+                  <label class="form-label" for="comments">Comments</label>
+                  <textarea class="form-control" id="comments" rows="3" placeholder="Any additional notes from the inspection"></textarea>
+                </div>
+              </div>
+
+              <div class="divider"></div>
+
+              <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-brand-primary px-4"><i class="bi bi-save-fill me-1"></i> Save</button>
+                <button type="button" class="btn btn-outline-secondary px-4" id="clearFormBtn"><i class="bi bi-x-circle me-1"></i> Clear</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="col-lg-4">
+          <div class="card p-4">
+            <h6 class="section-title">Why this matters</h6>
+            <p class="text-muted-sm">Every field you capture here feeds the Dashboard, Analysis, and Reports pages — accurate start/end times are what make the stage-bottleneck and operator-ranking numbers meaningful.</p>
+            <div class="divider"></div>
+            <h6 class="section-title">Shortcuts</h6>
+            <p class="text-muted-sm mb-1"><span class="kbd-hint">Ctrl</span> + <span class="kbd-hint">S</span> — save this form</p>
+            <p class="text-muted-sm mb-0"><span class="kbd-hint">Ctrl</span> + <span class="kbd-hint">N</span> — start a fresh audit</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Barcode / QR scanner modal -->
+<div class="modal fade" id="scannerModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-upc-scan me-1"></i> Scan Product Barcode / QR</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div id="scannerViewport"></div>
+        <p class="text-muted-sm mt-2 mb-0">Requires camera permission. Works best over HTTPS or on localhost.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="js/database.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/app.js"></script>
+<script>
+renderShell("New Audit", "Log time and results for a single inspection stage");
+
+const form = document.getElementById("auditForm");
+let photoDataUrl = null;
+let html5QrCode = null;
+const editId = new URLSearchParams(location.search).get("id");
+
+function updateDurationPreview(){
+  const d = computeDurationMinutes(document.getElementById("startTime").value, document.getElementById("endTime").value);
+  document.getElementById("durationPreview").textContent = d === null ? "—" : fmtDuration(d);
+}
+document.getElementById("startTime").addEventListener("input", updateDurationPreview);
+document.getElementById("endTime").addEventListener("input", updateDurationPreview);
+
+document.getElementById("photoUpload").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    photoDataUrl = reader.result;
+    const img = document.getElementById("photoPreview");
+    img.src = photoDataUrl;
+    img.style.display = "block";
+  };
+  reader.readAsDataURL(file);
+});
+
+// Duplicate pending check
+async function checkDuplicate(){
+  const productId = document.getElementById("productId").value.trim();
+  const stage = document.getElementById("stage").value;
+  const warning = document.getElementById("duplicateWarning");
+  if (!productId){ warning.style.display = "none"; return; }
+  const dup = await AuditDB.findDuplicatePending(productId, stage, editId);
+  warning.style.display = dup ? "block" : "none";
+}
+document.getElementById("productId").addEventListener("blur", checkDuplicate);
+document.getElementById("stage").addEventListener("change", checkDuplicate);
+
+// Load existing record when editing (?id=...)
+async function loadForEdit(){
+  if (!editId) return;
+  const record = await AuditDB.getById(editId);
+  if (!record) return;
+  document.getElementById("formHeading").textContent = "Edit inspection";
+  document.getElementById("auditId").value = record.id;
+  document.getElementById("productId").value = record.productId || "";
+  document.getElementById("serialNumber").value = record.serialNumber || "";
+  document.getElementById("model").value = record.model || "";
+  document.getElementById("moNumber").value = record.moNumber || "";
+  document.getElementById("customer").value = record.customer || "";
+  document.getElementById("stage").value = record.stage || "OOB1";
+  document.getElementById("status").value = record.status || "Pending";
+  document.getElementById("operator").value = record.operator || "";
+  document.getElementById("handler").value = record.handler || "";
+  document.getElementById("startTime").value = record.startTime || "";
+  document.getElementById("endTime").value = record.endTime || "";
+  document.getElementById("defectCategory").value = record.defectCategory || "";
+  document.getElementById("comments").value = record.comments || "";
+  if (record.photo){
+    photoDataUrl = record.photo;
+    const img = document.getElementById("photoPreview");
+    img.src = photoDataUrl;
+    img.style.display = "block";
+  }
+  updateDurationPreview();
+}
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const start = document.getElementById("startTime").value;
+  const end = document.getElementById("endTime").value;
+  const duration = computeDurationMinutes(start, end);
+  if (duration === null){
+    showToast("End time must be after start time.", "danger");
+    return;
+  }
+  const record = {
+    id: document.getElementById("auditId").value || null,
+    productId: document.getElementById("productId").value.trim(),
+    serialNumber: document.getElementById("serialNumber").value.trim(),
+    model: document.getElementById("model").value.trim(),
+    moNumber: document.getElementById("moNumber").value.trim(),
+    customer: document.getElementById("customer").value.trim(),
+    stage: document.getElementById("stage").value,
+    status: document.getElementById("status").value,
+    operator: document.getElementById("operator").value.trim(),
+    handler: document.getElementById("handler").value.trim(),
+    startTime: start,
+    endTime: end,
+    duration,
+    defectCategory: document.getElementById("defectCategory").value,
+    comments: document.getElementById("comments").value.trim(),
+    photo: photoDataUrl,
+  };
+  if (!record.id) delete record.id;
+
+  await AuditDB.save(record);
+  showToast("Inspection saved.", "success");
+  setTimeout(() => { window.location.href = "history.html"; }, 600);
+});
+
+document.getElementById("clearFormBtn").addEventListener("click", async () => {
+  const ok = await confirmDialog("Clear form", "Discard everything entered in this form?", "Clear", "secondary");
+  if (ok){
+    form.reset();
+    photoDataUrl = null;
+    document.getElementById("auditId").value = "";
+    document.getElementById("photoPreview").style.display = "none";
+    updateDurationPreview();
+    document.getElementById("duplicateWarning").style.display = "none";
+  }
+});
+
+// Barcode / QR scanner
+document.getElementById("scanProductBtn").addEventListener("click", () => {
+  const modalEl = document.getElementById("scannerModal");
+  const modal = new bootstrap.Modal(modalEl);
+  modal.show();
+  modalEl.addEventListener("shown.bs.modal", async () => {
+    html5QrCode = new Html5Qrcode("scannerViewport");
+    try {
+      await html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: 220 },
+        (decodedText) => {
+          document.getElementById("productId").value = decodedText;
+          checkDuplicate();
+          modal.hide();
+        }
+      );
+    } catch (err) {
+      showToast("Camera unavailable: " + err, "danger");
+    }
+  }, { once: true });
+  modalEl.addEventListener("hidden.bs.modal", () => {
+    if (html5QrCode) {
+      html5QrCode.stop().then(() => html5QrCode.clear()).catch(() => {});
+      html5QrCode = null;
+    }
+  }, { once: true });
+});
+
+loadForEdit();
+</script>
+</body>
+</html>

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Settings · Remix Quality Audit Tracker</title>
+<meta name="theme-color" content="#005BAC">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<link href="css/style.css" rel="stylesheet">
+</head>
+<body>
+
+<div id="loadingScreen">
+  <div class="spinner-border" role="status"></div>
+  <p>Loading settings&hellip;</p>
+</div>
+
+<div class="app-shell">
+  <div id="sidebarPlaceholder"></div>
+
+  <div class="main-content">
+    <div id="topbarPlaceholder"></div>
+
+    <div class="page-body">
+      <div class="row g-3">
+
+        <div class="col-lg-6">
+          <div class="card p-4">
+            <h6 class="section-title"><i class="bi bi-building me-1"></i> Company profile</h6>
+            <div class="mb-3">
+              <label class="form-label" for="companyName">Company name</label>
+              <input type="text" class="form-control" id="companyName" placeholder="e.g. Remix Manufacturing Inc.">
+            </div>
+            <div class="mb-3">
+              <label class="form-label" for="factoryName">Factory</label>
+              <input type="text" class="form-control" id="factoryName" placeholder="e.g. Plant 3 — Line B">
+            </div>
+            <button class="btn btn-brand-primary" id="saveProfileBtn"><i class="bi bi-save-fill me-1"></i> Save profile</button>
+          </div>
+
+          <div class="card p-4 mt-3">
+            <h6 class="section-title"><i class="bi bi-palette-fill me-1"></i> Theme</h6>
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" id="darkModeToggleSettings">
+              <label class="form-check-label" for="darkModeToggleSettings">Dark mode</label>
+            </div>
+            <p class="text-muted-sm mt-2 mb-0">Applies instantly across every page and is remembered on this device.</p>
+          </div>
+        </div>
+
+        <div class="col-lg-6">
+          <div class="card p-4">
+            <h6 class="section-title"><i class="bi bi-hdd-fill me-1"></i> Backup &amp; restore</h6>
+            <p class="text-muted-sm">All inspection data lives in this browser's IndexedDB. Export a JSON backup regularly, especially before clearing the app or switching devices.</p>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+              <button class="btn btn-outline-secondary" id="backupBtn"><i class="bi bi-download me-1"></i> Backup Database (JSON)</button>
+              <label class="btn btn-outline-secondary mb-0" for="restoreInput"><i class="bi bi-upload me-1"></i> Restore Database</label>
+              <input type="file" id="restoreInput" accept="application/json" class="d-none">
+            </div>
+            <div class="divider"></div>
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-outline-secondary" id="exportJsonBtn"><i class="bi bi-file-earmark-code me-1"></i> Export JSON</button>
+              <label class="btn btn-outline-secondary mb-0" for="importJsonInput"><i class="bi bi-file-earmark-arrow-up me-1"></i> Import JSON</label>
+              <input type="file" id="importJsonInput" accept="application/json" class="d-none">
+            </div>
+          </div>
+
+          <div class="card p-4 mt-3">
+            <h6 class="section-title text-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i> Danger zone</h6>
+            <p class="text-muted-sm">This permanently deletes every inspection record on this device. Export a backup first.</p>
+            <button class="btn btn-outline-danger" id="clearDbBtn"><i class="bi bi-trash3-fill me-1"></i> Clear Database</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/database.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/app.js"></script>
+<script>
+renderShell("Settings", "Company profile, theme, and database management");
+
+// Keep the two dark-mode toggles (topbar + this page) in sync.
+async function syncDarkToggles(){
+  const theme = await SettingsDB.get("theme", "light");
+  document.getElementById("darkModeToggleSettings").checked = theme === "dark";
+}
+document.getElementById("darkModeToggleSettings").addEventListener("change", async (e) => {
+  await toggleTheme(e.target.checked);
+  const topToggle = document.getElementById("darkModeToggle");
+  if (topToggle) topToggle.checked = e.target.checked;
+});
+
+async function loadProfile(){
+  document.getElementById("companyName").value = await SettingsDB.get("companyName", "");
+  document.getElementById("factoryName").value = await SettingsDB.get("factoryName", "");
+  await syncDarkToggles();
+}
+
+document.getElementById("saveProfileBtn").addEventListener("click", async () => {
+  await SettingsDB.set("companyName", document.getElementById("companyName").value.trim());
+  await SettingsDB.set("factoryName", document.getElementById("factoryName").value.trim());
+  showToast("Company profile saved.", "success");
+});
+
+function downloadJson(data, filename){
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+document.getElementById("backupBtn").addEventListener("click", async () => {
+  const audits = await AuditDB.getAll();
+  const settings = await SettingsDB.getAll();
+  downloadJson({ audits, settings, exportedAt: new Date().toISOString() }, `remix-qa-backup-${Date.now()}.json`);
+  showToast("Backup downloaded.", "success");
+});
+
+document.getElementById("exportJsonBtn").addEventListener("click", async () => {
+  const audits = await AuditDB.getAll();
+  downloadJson(audits, `remix-qa-audits-${Date.now()}.json`);
+  showToast("Audits exported as JSON.", "success");
+});
+
+async function handleImportFile(file, { isFullBackup }){
+  const text = await file.text();
+  let payload;
+  try { payload = JSON.parse(text); } catch { showToast("That file isn't valid JSON.", "danger"); return; }
+
+  const records = isFullBackup ? payload.audits : payload;
+  if (!Array.isArray(records)){ showToast("Unexpected file format.", "danger"); return; }
+
+  const ok = await confirmDialog("Import data", `This will add ${records.length} record(s) to the existing database (existing records are kept). Continue?`, "Import", "primary");
+  if (!ok) return;
+
+  await AuditDB.bulkImport(records);
+  if (isFullBackup && payload.settings){
+    for (const [key, value] of Object.entries(payload.settings)) {
+      await SettingsDB.set(key, value);
+    }
+    await applyStoredTheme();
+    await loadProfile();
+  }
+  showToast("Import complete.", "success");
+}
+
+document.getElementById("restoreInput").addEventListener("change", (e) => {
+  if (e.target.files[0]) handleImportFile(e.target.files[0], { isFullBackup: true });
+  e.target.value = "";
+});
+document.getElementById("importJsonInput").addEventListener("change", (e) => {
+  if (e.target.files[0]) handleImportFile(e.target.files[0], { isFullBackup: false });
+  e.target.value = "";
+});
+
+document.getElementById("clearDbBtn").addEventListener("click", async () => {
+  const ok = await confirmDialog("Clear database", "This permanently deletes every inspection record on this device. This cannot be undone.", "Clear everything", "danger");
+  if (!ok) return;
+  await AuditDB.clearAll();
+  showToast("Database cleared.", "success");
+});
+
+loadProfile();
+</script>
+</body>
+</html>

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Reports · Remix Quality Audit Tracker</title>
+<meta name="theme-color" content="#005BAC">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<link href="css/style.css" rel="stylesheet">
+</head>
+<body>
+
+<div id="loadingScreen">
+  <div class="spinner-border" role="status"></div>
+  <p>Loading reports&hellip;</p>
+</div>
+
+<div class="app-shell">
+  <div id="sidebarPlaceholder"></div>
+
+  <div class="main-content">
+    <div id="topbarPlaceholder"></div>
+
+    <div class="page-body">
+
+      <div class="card p-4 mb-3 no-print">
+        <div class="row g-3 align-items-end">
+          <div class="col-md-3">
+            <label class="form-label">Report type</label>
+            <select class="form-select" id="reportType">
+              <option value="daily">Daily Report</option>
+              <option value="weekly">Weekly Report</option>
+              <option value="monthly">Monthly Report</option>
+              <option value="stage">Stage Report</option>
+              <option value="operator">Operator Report</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">From</label>
+            <input type="date" class="form-control" id="dateFrom">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">To</label>
+            <input type="date" class="form-control" id="dateTo">
+          </div>
+          <div class="col-md-3">
+            <button class="btn btn-brand-primary w-100" id="generateBtn"><i class="bi bi-magic me-1"></i> Generate</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card p-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <h6 class="section-title mb-0" id="reportTitle">Daily Report</h6>
+            <p class="text-muted-sm mb-0" id="reportSubtitle"></p>
+          </div>
+          <div class="d-flex gap-2 no-print">
+            <button class="btn btn-sm btn-outline-secondary" id="exportPdfBtn"><i class="bi bi-file-earmark-pdf"></i> Export PDF</button>
+            <button class="btn btn-sm btn-outline-secondary" id="exportXlsxBtn"><i class="bi bi-file-earmark-excel"></i> Export Excel</button>
+          </div>
+        </div>
+
+        <div id="reportSummary" class="row g-3 mb-3"></div>
+
+        <div class="table-responsive">
+          <table class="table table-audit align-middle" id="reportTable">
+            <thead><tr id="reportTableHead"></tr></thead>
+            <tbody id="reportTableBody"></tbody>
+          </table>
+          <div class="empty-state" id="reportEmpty" style="display:none;">
+            <i class="bi bi-file-earmark-bar-graph"></i>
+            No data for this range yet. Log some audits first.
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<script src="js/database.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/app.js"></script>
+<script>
+renderShell("Reports", "Generate and export daily, weekly, monthly, stage, or operator reports");
+
+let currentReport = { columns: [], rows: [], title: "", summary: [] };
+let allAudits = [];
+
+function withinRange(a, from, to){
+  if (!a.startTime) return false;
+  const t = a.startTime.slice(0, 10);
+  if (from && t < from) return false;
+  if (to && t > to) return false;
+  return true;
+}
+
+function summaryCard(label, value){
+  return `<div class="col-6 col-md-3">
+    <div class="p-3 rounded-3" style="background:rgba(0,91,172,.06);">
+      <div class="text-muted-sm">${label}</div>
+      <div class="fs-5 fw-bold">${value}</div>
+    </div>
+  </div>`;
+}
+
+function buildDailyOrWeeklyOrMonthly(rows, label){
+  currentReport.columns = ["Product ID","Stage","Operator","Start","End","Duration","Status"];
+  currentReport.rows = rows.map(a => [a.productId, a.stage, a.operator, fmtDateTime(a.startTime), fmtDateTime(a.endTime), fmtDuration(a.duration), a.status]);
+  currentReport.title = label;
+  const avg = rows.length ? rows.reduce((s,a)=>s+(a.duration||0),0)/rows.length : 0;
+  currentReport.summary = [
+    summaryCard("Total Audits", rows.length),
+    summaryCard("Average Duration", fmtDuration(avg)),
+    summaryCard("Completed", rows.filter(a=>a.status==="Completed"||a.status==="Pass").length),
+    summaryCard("Pending", rows.filter(a=>a.status==="Pending").length),
+  ];
+}
+
+function buildStageReport(rows){
+  currentReport.title = "Stage Report";
+  currentReport.columns = ["Stage","Audits","Average Duration","Completed","Pending"];
+  currentReport.rows = STAGES.map(stage => {
+    const stageRows = rows.filter(a => a.stage === stage);
+    const avg = stageRows.length ? stageRows.reduce((s,a)=>s+(a.duration||0),0)/stageRows.length : 0;
+    return [stage, stageRows.length, fmtDuration(avg), stageRows.filter(a=>a.status==="Completed"||a.status==="Pass").length, stageRows.filter(a=>a.status==="Pending").length];
+  });
+  currentReport.summary = [
+    summaryCard("Total Audits", rows.length),
+    summaryCard("Stages Tracked", STAGES.length),
+  ];
+}
+
+function buildOperatorReport(rows){
+  currentReport.title = "Operator Report";
+  currentReport.columns = ["Operator","Total Audits","Completed","Average Duration"];
+  const perf = calcOperatorPerformance(rows);
+  currentReport.rows = perf.map(o => [o.operator, o.total, o.completed, fmtDuration(o.avgDuration)]);
+  currentReport.summary = [
+    summaryCard("Operators", perf.length),
+    summaryCard("Total Audits", rows.length),
+  ];
+}
+
+function renderReport(){
+  document.getElementById("reportTitle").textContent = currentReport.title;
+  const from = document.getElementById("dateFrom").value;
+  const to = document.getElementById("dateTo").value;
+  document.getElementById("reportSubtitle").textContent = (from || to) ? `Range: ${from || "start"} to ${to || "today"}` : "All available data";
+
+  document.getElementById("reportSummary").innerHTML = currentReport.summary.join("");
+  document.getElementById("reportTableHead").innerHTML = currentReport.columns.map(c => `<th>${c}</th>`).join("");
+  document.getElementById("reportTableBody").innerHTML = currentReport.rows.map(r => `<tr>${r.map(v => `<td>${v}</td>`).join("")}</tr>`).join("");
+  document.getElementById("reportEmpty").style.display = currentReport.rows.length ? "none" : "block";
+}
+
+function generate(){
+  const type = document.getElementById("reportType").value;
+  const from = document.getElementById("dateFrom").value;
+  const to = document.getElementById("dateTo").value;
+  const rows = allAudits.filter(a => withinRange(a, from, to));
+
+  if (type === "daily") buildDailyOrWeeklyOrMonthly(rows, "Daily Report");
+  else if (type === "weekly") buildDailyOrWeeklyOrMonthly(rows, "Weekly Report");
+  else if (type === "monthly") buildDailyOrWeeklyOrMonthly(rows, "Monthly Report");
+  else if (type === "stage") buildStageReport(rows);
+  else if (type === "operator") buildOperatorReport(rows);
+
+  renderReport();
+}
+
+document.getElementById("generateBtn").addEventListener("click", generate);
+
+document.getElementById("exportXlsxBtn").addEventListener("click", () => {
+  if (!currentReport.rows.length){ showToast("Nothing to export yet — generate a report first.", "warning"); return; }
+  const ws = XLSX.utils.aoa_to_sheet([currentReport.columns, ...currentReport.rows]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, currentReport.title.slice(0,28));
+  XLSX.writeFile(wb, `${currentReport.title.replace(/\s+/g,"-").toLowerCase()}.xlsx`);
+});
+
+document.getElementById("exportPdfBtn").addEventListener("click", () => {
+  if (!currentReport.rows.length){ showToast("Nothing to export yet — generate a report first.", "warning"); return; }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  doc.setFontSize(14);
+  doc.text(`Remix Quality Audit Tracker — ${currentReport.title}`, 14, 16);
+  doc.setFontSize(9);
+  doc.setTextColor(120);
+  doc.text(document.getElementById("reportSubtitle").textContent, 14, 22);
+  doc.autoTable({
+    head: [currentReport.columns],
+    body: currentReport.rows,
+    startY: 28,
+    styles: { fontSize: 8 },
+    headStyles: { fillColor: [0, 91, 172] },
+  });
+  doc.save(`${currentReport.title.replace(/\s+/g,"-").toLowerCase()}.pdf`);
+});
+
+async function init(){
+  allAudits = await AuditDB.getAll();
+  generate();
+}
+init();
+</script>
+</body>
+</html>

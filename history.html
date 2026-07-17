@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Audit History · Remix Quality Audit Tracker</title>
+<meta name="theme-color" content="#005BAC">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<link href="css/style.css" rel="stylesheet">
+</head>
+<body>
+
+<div id="loadingScreen">
+  <div class="spinner-border" role="status"></div>
+  <p>Loading audit history&hellip;</p>
+</div>
+
+<div class="app-shell">
+  <div id="sidebarPlaceholder"></div>
+
+  <div class="main-content">
+    <div id="topbarPlaceholder"></div>
+
+    <div class="page-body">
+      <div class="card p-3 p-md-4">
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
+          <div class="d-flex flex-wrap gap-2 align-items-center flex-grow-1">
+            <input type="search" class="form-control" id="searchInput" placeholder="Search product, MO, model, operator&hellip;" style="max-width:260px;">
+            <select class="form-select" id="filterStage" style="max-width:150px;">
+              <option value="">All stages</option>
+              <option>OOB1</option><option>CSA</option><option>Diag</option><option>XCSA</option><option>OOB2</option>
+            </select>
+            <select class="form-select" id="filterStatus" style="max-width:150px;">
+              <option value="">All statuses</option>
+              <option>Pending</option><option>Completed</option><option>Hold</option><option>Fail</option><option>Pass</option>
+            </select>
+          </div>
+          <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-sm btn-outline-secondary" id="exportCsvBtn"><i class="bi bi-filetype-csv"></i> CSV</button>
+            <button class="btn btn-sm btn-outline-secondary" id="exportXlsxBtn"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+            <button class="btn btn-sm btn-outline-secondary" id="printBtn"><i class="bi bi-printer"></i> Print</button>
+            <a href="audit.html" class="btn btn-sm btn-brand-primary"><i class="bi bi-plus-lg"></i> New Audit</a>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-audit align-middle">
+            <thead>
+              <tr>
+                <th>Product ID</th>
+                <th>MO</th>
+                <th>Model</th>
+                <th>Stage</th>
+                <th>Operator</th>
+                <th>Handler</th>
+                <th>Start</th>
+                <th>End</th>
+                <th>Duration</th>
+                <th>Status</th>
+                <th class="no-print">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+          <div class="empty-state" id="emptyState" style="display:none;">
+            <i class="bi bi-inbox"></i>
+            No inspections match your filters yet.
+          </div>
+        </div>
+        <p class="text-muted-sm mb-0" id="rowCount"></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- View modal -->
+<div class="modal fade" id="viewModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Inspection details</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="viewModalBody"></div>
+      <div class="modal-footer">
+        <a href="#" class="btn btn-brand-primary" id="viewModalEditLink"><i class="bi bi-pencil-fill me-1"></i> Edit</a>
+        <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="js/database.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/app.js"></script>
+<script>
+renderShell("Audit History", "Search, filter, and manage every logged inspection");
+
+let allAudits = [];
+
+function statusBadge(status){
+  return `<span class="badge-status badge-${status}">${status}</span>`;
+}
+
+function matchesFilters(a, term, stage, status){
+  if (stage && a.stage !== stage) return false;
+  if (status && a.status !== status) return false;
+  if (term){
+    const hay = [a.productId, a.moNumber, a.model, a.operator, a.serialNumber, a.customer].join(" ").toLowerCase();
+    if (!hay.includes(term)) return false;
+  }
+  return true;
+}
+
+function renderTable(){
+  const term = document.getElementById("searchInput").value.trim().toLowerCase();
+  const stage = document.getElementById("filterStage").value;
+  const status = document.getElementById("filterStatus").value;
+
+  const rows = allAudits
+    .filter(a => matchesFilters(a, term, stage, status))
+    .sort((a,b) => new Date(b.startTime) - new Date(a.startTime));
+
+  document.getElementById("tableBody").innerHTML = rows.map(a => `
+    <tr>
+      <td class="fw-semibold">${escapeHtml(a.productId)}</td>
+      <td>${escapeHtml(a.moNumber || "—")}</td>
+      <td>${escapeHtml(a.model || "—")}</td>
+      <td><span class="stage-pill">${a.stage}</span></td>
+      <td>${escapeHtml(a.operator || "—")}</td>
+      <td>${escapeHtml(a.handler || "—")}</td>
+      <td>${fmtDateTime(a.startTime)}</td>
+      <td>${fmtDateTime(a.endTime)}</td>
+      <td class="duration-badge">${fmtDuration(a.duration)}</td>
+      <td>${statusBadge(a.status)}</td>
+      <td class="no-print text-nowrap">
+        <button class="btn btn-sm btn-outline-secondary" data-view="${a.id}" title="View"><i class="bi bi-eye"></i></button>
+        <a class="btn btn-sm btn-outline-secondary" href="audit.html?id=${a.id}" title="Edit"><i class="bi bi-pencil"></i></a>
+        <button class="btn btn-sm btn-outline-danger" data-del="${a.id}" title="Delete"><i class="bi bi-trash"></i></button>
+      </td>
+    </tr>
+  `).join("");
+
+  document.getElementById("emptyState").style.display = rows.length ? "none" : "block";
+  document.getElementById("rowCount").textContent = `${rows.length} of ${allAudits.length} inspection${allAudits.length===1?"":"s"} shown`;
+
+  document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => openView(b.dataset.view)));
+  document.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => deleteRow(b.dataset.del)));
+}
+
+async function openView(id){
+  const a = allAudits.find(x => x.id === id);
+  if (!a) return;
+  document.getElementById("viewModalEditLink").href = "audit.html?id=" + id;
+  document.getElementById("viewModalBody").innerHTML = `
+    <div class="row g-2">
+      <div class="col-md-6"><strong>Product ID:</strong> ${escapeHtml(a.productId)}</div>
+      <div class="col-md-6"><strong>Serial Number:</strong> ${escapeHtml(a.serialNumber || "—")}</div>
+      <div class="col-md-6"><strong>Model:</strong> ${escapeHtml(a.model || "—")}</div>
+      <div class="col-md-6"><strong>MO Number:</strong> ${escapeHtml(a.moNumber || "—")}</div>
+      <div class="col-md-6"><strong>Customer:</strong> ${escapeHtml(a.customer || "—")}</div>
+      <div class="col-md-6"><strong>Stage:</strong> <span class="stage-pill">${a.stage}</span></div>
+      <div class="col-md-6"><strong>Operator:</strong> ${escapeHtml(a.operator || "—")}</div>
+      <div class="col-md-6"><strong>Handler:</strong> ${escapeHtml(a.handler || "—")}</div>
+      <div class="col-md-6"><strong>Start:</strong> ${fmtDateTime(a.startTime)}</div>
+      <div class="col-md-6"><strong>End:</strong> ${fmtDateTime(a.endTime)}</div>
+      <div class="col-md-6"><strong>Duration:</strong> ${fmtDuration(a.duration)}</div>
+      <div class="col-md-6"><strong>Status:</strong> ${statusBadge(a.status)}</div>
+      <div class="col-md-6"><strong>Defect Category:</strong> ${escapeHtml(a.defectCategory || "—")}</div>
+      <div class="col-12"><strong>Comments:</strong> ${escapeHtml(a.comments || "—")}</div>
+      ${a.photo ? `<div class="col-12"><img src="${a.photo}" class="photo-preview" style="display:block;max-height:220px;"></div>` : ""}
+    </div>`;
+  new bootstrap.Modal(document.getElementById("viewModal")).show();
+}
+
+async function deleteRow(id){
+  const ok = await confirmDialog("Delete inspection", "This cannot be undone. Delete this record permanently?", "Delete", "danger");
+  if (!ok) return;
+  await AuditDB.remove(id);
+  showToast("Inspection deleted.", "success");
+  await refresh();
+}
+
+async function refresh(){
+  allAudits = await AuditDB.getAll();
+  renderTable();
+}
+
+document.getElementById("searchInput").addEventListener("input", renderTable);
+document.getElementById("filterStage").addEventListener("change", renderTable);
+document.getElementById("filterStatus").addEventListener("change", renderTable);
+document.getElementById("printBtn").addEventListener("click", () => window.print());
+
+document.getElementById("exportCsvBtn").addEventListener("click", () => {
+  const header = ["Product ID","Serial Number","Model","MO Number","Customer","Stage","Operator","Handler","Start","End","Duration (min)","Status","Defect Category","Comments"];
+  const rows = allAudits.map(a => [a.productId, a.serialNumber, a.model, a.moNumber, a.customer, a.stage, a.operator, a.handler, a.startTime, a.endTime, (a.duration||0).toFixed(1), a.status, a.defectCategory, (a.comments||"").replace(/"/g,'""')]);
+  const csv = [header, ...rows].map(r => r.map(v => `"${v ?? ""}"`).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "audit-history.csv";
+  link.click();
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById("exportXlsxBtn").addEventListener("click", () => {
+  const rows = allAudits.map(a => ({
+    "Product ID": a.productId, "Serial Number": a.serialNumber, Model: a.model, "MO Number": a.moNumber,
+    Customer: a.customer, Stage: a.stage, Operator: a.operator, Handler: a.handler,
+    Start: a.startTime, End: a.endTime, "Duration (min)": +(a.duration || 0).toFixed(1),
+    Status: a.status, "Defect Category": a.defectCategory, Comments: a.comments,
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Audit History");
+  XLSX.writeFile(wb, "audit-history.xlsx");
+});
+
+refresh();
+</script>
+</body>
+</html>
