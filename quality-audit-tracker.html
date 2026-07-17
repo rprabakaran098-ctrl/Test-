@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quality Audit Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#12161A;
+    --panel:#1B2126;
+    --panel-2:#20272D;
+    --line:#2B333A;
+    --text:#E9ECEE;
+    --muted:#8C99A4;
+    --amber:#F2A93B;
+    --amber-dim:#5B4522;
+    --green:#4FBE8A;
+    --red:#E5615F;
+    --mono: 'IBM Plex Mono', 'Courier New', monospace;
+    --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+  }
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 80px;}
+
+  /* ---- Header / stage rail (signature element) ---- */
+  header{margin-bottom:22px;}
+  .eyebrow{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--amber);
+    margin:0 0 6px;
+  }
+  h1{margin:0 0 4px;font-size:26px;font-weight:700;letter-spacing:-.01em;}
+  .sub{color:var(--muted);font-size:13.5px;margin:0 0 22px;}
+
+  .rail{
+    display:flex;
+    border:1px solid var(--line);
+    border-radius:10px;
+    overflow:hidden;
+    background:var(--panel);
+  }
+  .rail-stage{
+    flex:1;
+    padding:14px 12px;
+    position:relative;
+    border-right:1px solid var(--line);
+  }
+  .rail-stage:last-child{border-right:none;}
+  .rail-stage::after{
+    content:"";
+    position:absolute;
+    right:-7px;top:50%;
+    transform:translateY(-50%) rotate(45deg);
+    width:10px;height:10px;
+    background:var(--panel);
+    border-right:1px solid var(--line);
+    border-top:1px solid var(--line);
+    z-index:2;
+  }
+  .rail-stage:last-child::after{display:none;}
+  .rail-code{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:.06em;
+    color:var(--amber);
+    display:block;
+    margin-bottom:6px;
+  }
+  .rail-count{font-size:20px;font-weight:700;line-height:1;}
+  .rail-avg{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:4px;}
+
+  /* ---- Panels ---- */
+  .grid{display:grid;grid-template-columns:380px 1fr;gap:18px;margin-top:22px;}
+  @media (max-width:860px){.grid{grid-template-columns:1fr;}}
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:18px;
+  }
+  .panel h2{
+    font-size:13px;
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    color:var(--muted);
+    margin:0 0 16px;
+    font-weight:600;
+  }
+
+  label{
+    display:block;
+    font-size:12px;
+    color:var(--muted);
+    margin:0 0 5px;
+  }
+  .field{margin-bottom:13px;}
+  input, select, textarea{
+    width:100%;
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    color:var(--text);
+    border-radius:7px;
+    padding:9px 10px;
+    font-size:13.5px;
+    font-family:var(--sans);
+  }
+  textarea{resize:vertical;min-height:56px;}
+  input:focus, select:focus, textarea:focus{
+    outline:2px solid var(--amber);
+    outline-offset:1px;
+    border-color:var(--amber);
+  }
+  .duration-preview{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--amber);
+    margin-top:6px;
+  }
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+
+  button{
+    font-family:var(--sans);
+    font-weight:600;
+    font-size:13.5px;
+    border:none;
+    border-radius:7px;
+    padding:10px 16px;
+    cursor:pointer;
+  }
+  .btn-primary{background:var(--amber);color:#1B1400;width:100%;margin-top:4px;}
+  .btn-primary:hover{background:#f5b854;}
+  .btn-ghost{background:transparent;color:var(--muted);border:1px solid var(--line);}
+  .btn-ghost:hover{color:var(--text);border-color:var(--muted);}
+  .btn-danger{background:transparent;color:var(--red);border:1px solid #4a2626;font-size:12px;padding:5px 9px;}
+  .btn-danger:hover{background:#2a1616;}
+  .btn-small{font-size:12px;padding:5px 9px;background:var(--panel-2);color:var(--text);border:1px solid var(--line);}
+
+  /* ---- Table ---- */
+  .filters{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;}
+  .filters select, .filters input{width:auto;min-width:140px;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th{
+    text-align:left;
+    font-family:var(--mono);
+    font-weight:500;
+    color:var(--muted);
+    text-transform:uppercase;
+    font-size:10.5px;
+    letter-spacing:.05em;
+    padding:8px 10px;
+    border-bottom:1px solid var(--line);
+  }
+  td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top;}
+  tr:last-child td{border-bottom:none;}
+  .tag{
+    font-family:var(--mono);
+    font-size:10.5px;
+    padding:2px 7px;
+    border-radius:20px;
+    background:var(--amber-dim);
+    color:var(--amber);
+    display:inline-block;
+  }
+  .dur{font-family:var(--mono);color:var(--green);}
+  .empty{
+    text-align:center;
+    color:var(--muted);
+    padding:36px 10px;
+    font-size:13px;
+  }
+  .table-scroll{max-height:420px;overflow:auto;}
+
+  /* ---- Analysis ---- */
+  .analysis{margin-top:18px;}
+  .chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+  @media (max-width:860px){.chart-grid{grid-template-columns:1fr;}}
+  .chart-box{height:260px;}
+  .stat-row{display:flex;gap:14px;margin-bottom:16px;flex-wrap:wrap;}
+  .stat{
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:10px 14px;
+    flex:1;
+    min-width:120px;
+  }
+  .stat-label{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;}
+  .stat-value{font-family:var(--mono);font-size:19px;font-weight:600;margin-top:3px;}
+
+  .footnote{
+    margin-top:22px;
+    font-size:12px;
+    color:var(--muted);
+    border-top:1px solid var(--line);
+    padding-top:14px;
+    line-height:1.6;
+  }
+  .footnote code{
+    background:var(--panel-2);
+    padding:1px 5px;
+    border-radius:4px;
+    font-family:var(--mono);
+    font-size:11.5px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <p class="eyebrow">Offline-first / 5-stage inspection line</p>
+    <h1>Quality Audit Tracker</h1>
+    <p class="sub">Log inspection time for every product through OOB1 → CSA → Diag → XCSA → OOB2, and see where time is going.</p>
+
+    <div class="rail" id="rail"></div>
+  </header>
+
+  <div class="grid">
+
+    <!-- Entry form -->
+    <div class="panel">
+      <h2>Log an inspection</h2>
+      <form id="entryForm">
+        <div class="field">
+          <label for="productId">Product ID</label>
+          <input type="text" id="productId" placeholder="e.g. PRD-10432" required>
+        </div>
+        <div class="field">
+          <label for="stage">Stage</label>
+          <select id="stage" required>
+            <option value="OOB1">OOB1 — Out of Box 1</option>
+            <option value="CSA">CSA — Cosmetic &amp; Structural Audit</option>
+            <option value="Diag">Diag — Diagnostics</option>
+            <option value="XCSA">XCSA — Extended CSA</option>
+            <option value="OOB2">OOB2 — Out of Box 2</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="operator">Operator name</label>
+          <input type="text" id="operator" placeholder="e.g. R. Fernandez" required>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="startTime">Start</label>
+            <input type="datetime-local" id="startTime" required>
+          </div>
+          <div class="field">
+            <label for="endTime">End</label>
+            <input type="datetime-local" id="endTime" required>
+          </div>
+        </div>
+        <div class="duration-preview" id="durPreview">Duration: —</div>
+        <div class="field" style="margin-top:13px;">
+          <label for="comments">Comments</label>
+          <textarea id="comments" placeholder="Optional notes from the inspection"></textarea>
+        </div>
+        <button type="submit" class="btn-primary" id="saveBtn">Save inspection</button>
+        <button type="button" class="btn-ghost" id="cancelEditBtn" style="width:100%;margin-top:8px;display:none;">Cancel edit</button>
+      </form>
+    </div>
+
+    <!-- Table -->
+    <div class="panel">
+      <h2>Inspection log</h2>
+      <div class="filters">
+        <select id="filterStage">
+          <option value="">All stages</option>
+          <option value="OOB1">OOB1</option>
+          <option value="CSA">CSA</option>
+          <option value="Diag">Diag</option>
+          <option value="XCSA">XCSA</option>
+          <option value="OOB2">OOB2</option>
+        </select>
+        <input type="text" id="filterProduct" placeholder="Filter by Product ID">
+        <button class="btn-small" id="exportBtn" type="button">Export CSV</button>
+        <button class="btn-small" id="clearBtn" type="button" style="color:var(--red);">Clear all</button>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Stage</th>
+              <th>Operator</th>
+              <th>Start</th>
+              <th>Duration</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+        <div class="empty" id="emptyState" style="display:none;">No inspections logged yet. Add one on the left to get started.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Analysis -->
+  <div class="panel analysis">
+    <h2>Analysis</h2>
+    <div class="stat-row" id="statRow"></div>
+    <div class="chart-grid">
+      <div>
+        <label style="margin-bottom:8px;">Average duration by stage</label>
+        <div class="chart-box"><canvas id="stageChart"></canvas></div>
+      </div>
+      <div>
+        <label style="margin-bottom:8px;">Average duration by product</label>
+        <div class="chart-box"><canvas id="productChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="footnote">
+    Data is saved automatically to your private, per-user storage for this app and reloads next time you open it here.
+    If you host this file yourself outside Claude, swap the <code>window.storage</code> calls in the script for
+    <code>localStorage</code> or IndexedDB so the app keeps working fully offline in any browser.
+  </p>
+
+</div>
+
+<script>
+const STAGES = ["OOB1","CSA","Diag","XCSA","OOB2"];
+const STAGE_LABELS = {OOB1:"Out of Box 1", CSA:"Cosmetic & Structural Audit", Diag:"Diagnostics", XCSA:"Extended CSA", OOB2:"Out of Box 2"};
+const STORAGE_KEY = "inspections";
+
+let entries = [];
+let editingId = null;
+let stageChart, productChart;
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- storage ----------
+async function loadEntries(){
+  try{
+    const res = await window.storage.get(STORAGE_KEY, false);
+    entries = res ? JSON.parse(res.value) : [];
+  }catch(e){
+    entries = [];
+  }
+  renderAll();
+}
+
+async function saveEntries(){
+  try{
+    await window.storage.set(STORAGE_KEY, JSON.stringify(entries), false);
+  }catch(e){
+    console.error("Could not save:", e);
+  }
+}
+
+// ---------- helpers ----------
+function fmtDuration(mins){
+  if(mins == null || isNaN(mins)) return "—";
+  const h = Math.floor(mins/60);
+  const m = Math.round(mins%60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+function fmtDateTime(iso){
+  if(!iso) return "—";
+  const d = new Date(iso);
+  return d.toLocaleString([], {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"});
+}
+
+function computeDuration(start, end){
+  if(!start || !end) return null;
+  const mins = (new Date(end) - new Date(start)) / 60000;
+  return mins >= 0 ? mins : null;
+}
+
+function updateDurationPreview(){
+  const d = computeDuration($("startTime").value, $("endTime").value);
+  $("durPreview").textContent = "Duration: " + (d === null ? "— (check start/end times)" : fmtDuration(d));
+}
+
+// ---------- rendering ----------
+function renderRail(){
+  const rail = $("rail");
+  rail.innerHTML = "";
+  STAGES.forEach(stage => {
+    const rows = entries.filter(e => e.stage === stage);
+    const avg = rows.length ? rows.reduce((s,e)=>s+e.duration,0)/rows.length : null;
+    const div = document.createElement("div");
+    div.className = "rail-stage";
+    div.innerHTML = `
+      <span class="rail-code">${stage}</span>
+      <div class="rail-count">${rows.length}</div>
+      <div class="rail-avg">avg ${fmtDuration(avg)}</div>
+    `;
+    rail.appendChild(div);
+  });
+}
+
+function renderTable(){
+  const stageFilter = $("filterStage").value;
+  const productFilter = $("filterProduct").value.trim().toLowerCase();
+  const tbody = $("tableBody");
+  tbody.innerHTML = "";
+
+  const filtered = entries
+    .filter(e => !stageFilter || e.stage === stageFilter)
+    .filter(e => !productFilter || e.productId.toLowerCase().includes(productFilter))
+    .sort((a,b) => new Date(b.startTime) - new Date(a.startTime));
+
+  $("emptyState").style.display = filtered.length ? "none" : "block";
+
+  filtered.forEach(e => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${escapeHtml(e.productId)}</td>
+      <td><span class="tag">${e.stage}</span></td>
+      <td>${escapeHtml(e.operator)}</td>
+      <td>${fmtDateTime(e.startTime)}</td>
+      <td class="dur">${fmtDuration(e.duration)}</td>
+      <td>
+        <button class="btn-small" data-edit="${e.id}">Edit</button>
+        <button class="btn-danger" data-del="${e.id}">Delete</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  tbody.querySelectorAll("[data-edit]").forEach(b => b.addEventListener("click", () => startEdit(b.dataset.edit)));
+  tbody.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => deleteEntry(b.dataset.del)));
+}
+
+function renderStats(){
+  const total = entries.length;
+  const avgAll = total ? entries.reduce((s,e)=>s+e.duration,0)/total : null;
+  const products = new Set(entries.map(e=>e.productId));
+  const complete = new Set(
+    [...products].filter(p => STAGES.every(s => entries.some(e => e.productId===p && e.stage===s)))
+  );
+
+  $("statRow").innerHTML = `
+    <div class="stat"><div class="stat-label">Total inspections</div><div class="stat-value">${total}</div></div>
+    <div class="stat"><div class="stat-label">Products tracked</div><div class="stat-value">${products.size}</div></div>
+    <div class="stat"><div class="stat-label">Fully audited (5/5)</div><div class="stat-value">${complete.size}</div></div>
+    <div class="stat"><div class="stat-label">Avg time / stage</div><div class="stat-value">${fmtDuration(avgAll)}</div></div>
+  `;
+}
+
+function renderCharts(){
+  const stageAvg = STAGES.map(s => {
+    const rows = entries.filter(e => e.stage === s);
+    return rows.length ? rows.reduce((a,e)=>a+e.duration,0)/rows.length : 0;
+  });
+
+  const productIds = [...new Set(entries.map(e=>e.productId))];
+  const productAvg = productIds.map(p => {
+    const rows = entries.filter(e => e.productId === p);
+    return rows.reduce((a,e)=>a+e.duration,0)/rows.length;
+  });
+
+  const chartOpts = {
+    responsive:true,
+    maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{ticks:{color:"#8C99A4", font:{family:"IBM Plex Mono", size:10}}, grid:{color:"#2B333A"}},
+      y:{ticks:{color:"#8C99A4", font:{family:"IBM Plex Mono", size:10}}, grid:{color:"#2B333A"}, title:{display:true, text:"minutes", color:"#8C99A4"}}
+    }
+  };
+
+  if(stageChart) stageChart.destroy();
+  stageChart = new Chart($("stageChart"), {
+    type:"bar",
+    data:{labels:STAGES, datasets:[{data:stageAvg, backgroundColor:"#F2A93B", borderRadius:5, maxBarThickness:38}]},
+    options: chartOpts
+  });
+
+  if(productChart) productChart.destroy();
+  productChart = new Chart($("productChart"), {
+    type:"bar",
+    data:{labels:productIds, datasets:[{data:productAvg, backgroundColor:"#4FBE8A", borderRadius:5, maxBarThickness:38}]},
+    options: chartOpts
+  });
+}
+
+function renderAll(){
+  renderRail();
+  renderTable();
+  renderStats();
+  renderCharts();
+}
+
+function escapeHtml(str){
+  const d = document.createElement("div");
+  d.textContent = str ?? "";
+  return d.innerHTML;
+}
+
+// ---------- CRUD ----------
+function startEdit(id){
+  const e = entries.find(x => x.id === id);
+  if(!e) return;
+  editingId = id;
+  $("productId").value = e.productId;
+  $("stage").value = e.stage;
+  $("operator").value = e.operator;
+  $("startTime").value = e.startTime;
+  $("endTime").value = e.endTime;
+  $("comments").value = e.comments || "";
+  $("saveBtn").textContent = "Update inspection";
+  $("cancelEditBtn").style.display = "block";
+  updateDurationPreview();
+  window.scrollTo({top:0, behavior:"smooth"});
+}
+
+function resetForm(){
+  editingId = null;
+  $("entryForm").reset();
+  $("saveBtn").textContent = "Save inspection";
+  $("cancelEditBtn").style.display = "none";
+  $("durPreview").textContent = "Duration: —";
+}
+
+async function deleteEntry(id){
+  if(!confirm("Delete this inspection record?")) return;
+  entries = entries.filter(e => e.id !== id);
+  await saveEntries();
+  renderAll();
+}
+
+$("entryForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const start = $("startTime").value;
+  const end = $("endTime").value;
+  const duration = computeDuration(start, end);
+  if(duration === null){
+    alert("End time must be after start time.");
+    return;
+  }
+  const record = {
+    id: editingId || (Date.now().toString(36) + Math.random().toString(36).slice(2,7)),
+    productId: $("productId").value.trim(),
+    stage: $("stage").value,
+    operator: $("operator").value.trim(),
+    startTime: start,
+    endTime: end,
+    duration,
+    comments: $("comments").value.trim()
+  };
+
+  if(editingId){
+    entries = entries.map(e => e.id === editingId ? record : e);
+  }else{
+    entries.push(record);
+  }
+  await saveEntries();
+  resetForm();
+  renderAll();
+});
+
+$("cancelEditBtn").addEventListener("click", resetForm);
+$("startTime").addEventListener("input", updateDurationPreview);
+$("endTime").addEventListener("input", updateDurationPreview);
+$("filterStage").addEventListener("change", renderTable);
+$("filterProduct").addEventListener("input", renderTable);
+
+$("clearBtn").addEventListener("click", async () => {
+  if(!confirm("This deletes every logged inspection. Continue?")) return;
+  entries = [];
+  await saveEntries();
+  renderAll();
+});
+
+$("exportBtn").addEventListener("click", () => {
+  const header = ["ProductID","Stage","Operator","StartDateTime","EndDateTime","DurationMinutes","Comments"];
+  const rows = entries.map(e => [e.productId, e.stage, e.operator, e.startTime, e.endTime, e.duration.toFixed(1), (e.comments||"").replace(/"/g,'""')]);
+  const csv = [header, ...rows].map(r => r.map(v => `"${v}"`).join(",")).join("\n");
+  const blob = new Blob([csv], {type:"text/csv"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "quality-audit-log.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+loadEntries();
+</script>
+</body>
+</html>
